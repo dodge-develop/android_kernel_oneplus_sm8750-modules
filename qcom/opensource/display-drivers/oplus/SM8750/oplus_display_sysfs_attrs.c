@@ -2655,6 +2655,20 @@ static ssize_t oplus_display_get_fp_state(struct kobject *obj,
 	return sprintf(buf, "%d,%d,%d\n", fp_state.x, fp_state.y, fp_state.touch_state);
 }
 
+#ifdef OPLUS_FEATURE_DISPLAY_ONSCREENFINGERPRINT
+/*
+ * Read-only actual HBM/LHBM state (oplus_ofp_params.hbm_state), which is set
+ * when the hbm on/off command actually takes effect. This is distinct from
+ * the "hbm" node (hbm_mode, the manual command mode) whose semantics are
+ * unchanged.
+ */
+static ssize_t oplus_display_get_hbm_state(struct kobject *obj,
+	struct kobj_attribute *attr, char *buf)
+{
+	return sprintf(buf, "%d\n", oplus_ofp_get_hbm_state() ? 1 : 0);
+}
+#endif /* OPLUS_FEATURE_DISPLAY_ONSCREENFINGERPRINT */
+
 static struct kobject *oplus_display_kobj;
 
 static OPLUS_ATTR(audio_ready, S_IRUGO | S_IWUSR, NULL,
@@ -2742,6 +2756,7 @@ static OPLUS_ATTR(shell_temp, S_IRUGO | S_IWUSR, oplus_temp_compensation_get_she
 static OPLUS_ATTR(fp_type, S_IRUGO | S_IWUSR, oplus_ofp_get_fp_type_attr, oplus_ofp_set_fp_type_attr);
 static OPLUS_ATTR(fp_state, S_IRUGO, oplus_display_get_fp_state, NULL);
 static OPLUS_ATTR(hbm, S_IRUGO | S_IWUSR, oplus_ofp_get_hbm_attr, oplus_ofp_set_hbm_attr);
+static OPLUS_ATTR(hbm_state, S_IRUGO, oplus_display_get_hbm_state, NULL);
 static OPLUS_ATTR(aor, S_IRUGO | S_IWUSR, oplus_ofp_get_aor_attr, oplus_ofp_set_aor_attr);
 static OPLUS_ATTR(dimlayer_hbm, S_IRUGO | S_IWUSR, oplus_ofp_get_dimlayer_hbm_attr, oplus_ofp_set_dimlayer_hbm_attr);
 static OPLUS_ATTR(notify_fppress, S_IRUGO | S_IWUSR, NULL, oplus_ofp_notify_fp_press_attr);
@@ -2812,6 +2827,7 @@ static struct attribute *oplus_display_attrs[] = {
 	&oplus_attr_fp_type.attr,
 	&oplus_attr_fp_state.attr,
 	&oplus_attr_hbm.attr,
+	&oplus_attr_hbm_state.attr,
 	&oplus_attr_aor.attr,
 	&oplus_attr_dimlayer_hbm.attr,
 	&oplus_attr_notify_fppress.attr,
