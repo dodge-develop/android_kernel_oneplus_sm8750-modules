@@ -17,6 +17,7 @@
 #include "sde_encoder_phys.h"
 #include "sde_trace.h"
 #include <soc/oplus/touchpanel_event_notify.h>
+#include <linux/kobject.h>
 
 #ifdef OPLUS_FEATURE_DISPLAY_ADFR
 #include "oplus_adfr.h"
@@ -545,7 +546,7 @@ bool oplus_ofp_get_hbm_state(void)
 
 	OFP_DEBUG("end\n");
 
-	return p_oplus_ofp_params->hbm_state;
+	return READ_ONCE(p_oplus_ofp_params->hbm_state);
 }
 
 static int oplus_ofp_set_hbm_state(bool hbm_state)
@@ -561,9 +562,15 @@ static int oplus_ofp_set_hbm_state(bool hbm_state)
 
 	OPLUS_OFP_TRACE_BEGIN("oplus_ofp_set_hbm_state");
 
-	p_oplus_ofp_params->hbm_state = hbm_state;
+	WRITE_ONCE(p_oplus_ofp_params->hbm_state, hbm_state);
 	OFP_INFO("oplus_ofp_hbm_state:%d\n", hbm_state);
 	OPLUS_OFP_TRACE_INT("oplus_ofp_hbm_state", p_oplus_ofp_params->hbm_state);
+	/*
+	 * Wake userspace after the actual state is published. The existing panel
+	 * notifier is kernel-only and deliberately skips local HBM; sysfs poll
+	 * must cover both HBM and LHBM without waiting for another frame.
+	 */
+	sysfs_notify(kernel_kobj, "oplus_display", "hbm_state");
 
 	oplus_ofp_send_hbm_state_event(hbm_state);
 
@@ -2941,8 +2948,11 @@ bool oplus_ofp_backlight_filter(void *dsi_panel, unsigned int bl_level)
 					}
 				}
 			}
-			oplus_ofp_set_hbm_state(false);
-			OFP_DEBUG("backlight is 0, set hbm mode and hbm state to false\n");
+			/* A failed LHBM-off command must not publish a false known-off. */
+			if (!rc) {
+				oplus_ofp_set_hbm_state(false);
+			}
+			OFP_DEBUG("backlight is 0, hbm mode cleared, off result=%d\n", rc);
 
 			if (p_oplus_ofp_params->aod_unlocking) {
 				p_oplus_ofp_params->aod_unlocking = false;
@@ -3466,7 +3476,10 @@ int oplus_ofp_power_mode_handle(void *dsi_display, int power_mode)
 							OFP_ERR("[%s] failed to send DSI_CMD_HBM_OFF cmds, rc=%d\n", display->name, rc);
 						}
 					}
-					oplus_ofp_set_hbm_state(false);
+					/* Retain active state if the HBM/LHBM-off command failed. */
+					if (!rc) {
+						oplus_ofp_set_hbm_state(false);
+					}
 				}
 			}
 
