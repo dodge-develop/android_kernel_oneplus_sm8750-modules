@@ -792,7 +792,6 @@ int32_t cam_actuator_i2c_pkt_parse(struct cam_actuator_ctrl_t *a_ctrl,
 			goto end;
 		}
 
-		/* Delete the request even if the apply is failed */
 		rc = delete_request(&a_ctrl->i2c_data.init_settings);
 		if (rc < 0) {
 			CAM_WARN(CAM_ACTUATOR,
@@ -986,6 +985,10 @@ int32_t cam_actuator_i2c_pkt_parse(struct cam_actuator_ctrl_t *a_ctrl,
 	}
 
 end:
+	/* INIT and AUTO_MOVE share this list. Never replay a failed packet. */
+	if (rc < 0 && i2c_reg_settings == &a_ctrl->i2c_data.init_settings)
+		delete_request(i2c_reg_settings);
+
 	cam_common_mem_free(csl_packet);
 put_buf:
 	cam_mem_put_cpu_buf(config.packet_handle);
